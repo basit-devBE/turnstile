@@ -14,12 +14,14 @@ public final class AuthService {
     private final PasswordHasher hasher;
     private final Ids ids;
     private final Clock clock;
+    private final String dummyHash;
 
     public AuthService(UserStore users, PasswordHasher hasher, Ids ids, Clock clock) {
         this.users = users;
         this.hasher = hasher;
         this.ids = ids;
         this.clock = clock;
+        this.dummyHash = hasher.hash("not-a-real-password");
     }
 
     public User register(String email, String password, String name, User.Role role) {
@@ -36,6 +38,31 @@ public final class AuthService {
         if (role == null) throw invalid("role is required");
         User user = new User(ids.next("usr"), normalized, trimmedName, role, hasher.hash(password), clock.instant());
         return users.add(user);
+    }
+
+    public TokenService.Issued login(String email, String password, TokenService tokens) {
+        String normalized = normalizeEmail(email);
+        User user = normalized == null ? null : users.byEmail(normalized).orElse(null);
+        if (user == null) {
+            hasher.verify(password == null ? "" : password, dummyHash);
+            throw badCredentials();
+        }
+        if (password == null || !hasher.verify(password, user.passwordHash())) throw badCredentials();
+        if (hasher.needsRehash(user.passwordHash())) {
+            user = user.withPasswordHash(hasher.hash(password));
+            users.replace(user);
+        }
+        return tokens.issue(user);
+    }
+
+    public User authenticate(String bearerToken, TokenService tokens) {
+        TokenService.Claims claims = tokens.verify(bearerToken);
+        return users.byId(claims.userId())
+                .orElseThrow(() -> new AuthException(AuthException.Reason.BAD_TOKEN, "account no longer exists"));
+    }
+
+    private static AuthException badCredentials() {
+        return new AuthException(AuthException.Reason.BAD_CREDENTIALS, "email or password is wrong");
     }
 
     public User userById(String id) {
