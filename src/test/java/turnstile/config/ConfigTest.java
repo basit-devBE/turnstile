@@ -44,5 +44,15 @@ public class ConfigTest {
         throwsA(IllegalArgumentException.class, () -> Config.load(null, Map.of(), new String[] {"--http.port=70000"}));
         throwsA(IllegalArgumentException.class, () -> Config.load(null, Map.of(), new String[] {"--hold.ttl.seconds=0"}));
         throwsA(IllegalArgumentException.class, () -> Config.load(null, Map.of(), new String[] {"--http.port"}));
+        throwsA(IllegalArgumentException.class, () -> Config.load(null, Map.of(), new String[] {"--auth.secret=too-short"}));
+    }
+
+    @Test
+    public void authSecretIsOptionalAndNeverPrinted() {
+        isTrue(Config.defaults().authSecret().isEmpty());
+        Config c = Config.load(null, Map.of("TURNSTILE_AUTH_SECRET", "x".repeat(40)), new String[0]);
+        equal("x".repeat(40), c.authSecret().orElseThrow());
+        equal("(set)", c.asMap().get("auth.secret"));
+        equal(Duration.ofHours(1), c.tokenTtl());
     }
 }

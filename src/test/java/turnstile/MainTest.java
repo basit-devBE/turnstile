@@ -5,10 +5,14 @@ import static turnstile.testkit.Assert.*;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Map;
+import java.util.Random;
+import turnstile.config.Config;
 import turnstile.http.Response;
 import turnstile.http.Router;
 import turnstile.testkit.Test;
+import turnstile.time.Ids;
 
 public class MainTest {
     private record Run(int code, String out, String err) {}
@@ -52,7 +56,9 @@ public class MainTest {
 
     @Test
     public void healthRouteIsRegistered() {
-        Router.Match m = Main.routes().match("GET", "/health");
+        App app = App.create(Config.load(null, Map.of(), new String[] {"--auth.secret=" + "s".repeat(32)}),
+                Clock.systemUTC(), new Ids(new Random(1)));
+        Router.Match m = app.router().match("GET", "/health");
         Response r = ((Router.Match.Found) m).handler().handle(null);
         equal(200, r.status());
         contains(r.body(), "\"status\":\"ok\"");

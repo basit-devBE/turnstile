@@ -3,14 +3,14 @@ package turnstile;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import turnstile.config.Config;
 import turnstile.http.HttpApi;
-import turnstile.http.Response;
-import turnstile.http.Router;
 import turnstile.log.Log;
+import turnstile.time.Ids;
 
 public final class Main {
     public static final String VERSION = "0.1.0";
@@ -62,14 +62,11 @@ public final class Main {
         return config;
     }
 
-    static Router routes() {
-        return new Router().get("/health", r -> Response.ok(Map.of("status", "ok", "version", VERSION)));
-    }
-
     private static int serve(Config config) {
         HttpApi api;
         try {
-            api = HttpApi.start(config.httpHost(), config.httpPort(), routes());
+            App app = App.create(config, Clock.systemUTC(), Ids.secure());
+            api = HttpApi.start(config.httpHost(), config.httpPort(), app.router());
         } catch (IOException e) {
             System.err.println("error: cannot listen on " + config.httpHost() + ":" + config.httpPort() + ": " + e.getMessage());
             return 1;
