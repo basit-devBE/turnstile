@@ -24,6 +24,7 @@ Every milestone adds tests for the rules it touches. A rule without a failing te
 
 ## 2. Domain
 
+- **User**: id, email (unique, lower-cased), name, role `BUYER` or `HOST`, salted password hash. Hosts create and run experiences; buyers hold and buy.
 - **Experience**: id, host id, title, starts at, ends at, status `DRAFT` → `ON_SALE` → `CLOSED` or `CANCELLED`, per-buyer limit.
 - **Ticket type**: id, name (`Regular`, `VIP`), price in pesewas, capacity, sale window. Either *general admission* (a count) or *seated* (named seats such as `A-12`).
 - **Hold**: id, buyer id, ticket type, quantity or seat list, created at, expires at (default 10 minutes), status `ACTIVE` → `CONFIRMED`, `RELEASED` or `EXPIRED`.
@@ -79,6 +80,11 @@ happen outside the writer thread so a slow gateway never blocks other buyers.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/health` | Liveness and the log position |
+| `POST` | `/auth/register` | Create an account |
+| `POST` | `/auth/login` | Get a bearer token |
+| `POST` | `/auth/refresh` | Rotate the refresh token, get a new access token |
+| `POST` | `/auth/logout` | Revoke the session |
+| `GET` | `/me` | The signed-in user |
 | `POST` | `/experiences` | Create a draft experience with ticket types |
 | `POST` | `/experiences/{id}/publish` | Put it on sale |
 | `GET` | `/experiences/{id}/availability` | Available, held and sold per ticket type; free seats for seated types |
@@ -90,7 +96,7 @@ happen outside the writer thread so a slow gateway never blocks other buyers.
 | `POST` | `/experiences/{id}/cancel` | Cancel and refund everyone |
 | `POST` | `/checkin` | Scan a ticket |
 
-Errors are JSON: `{"error": "code", "message": "..."}` with `400`, `404`, `409` or `422`.
+Errors are JSON: `{"error": "code", "message": "..."}` with `400`, `401`, `403`, `404`, `409`, `422` or `429`. Every route except `/health`, `/auth/register` and `/auth/login` needs a bearer token.
 
 ## 7. Milestones
 
@@ -111,4 +117,4 @@ Each milestone is done when `./build.sh` passes with its tests.
 
 ## 8. Out of scope
 
-Real payment providers, email, accounts and passwords, a frontend, multiple nodes.
+Real payment providers, email delivery, password reset by email, a frontend, multiple nodes.
