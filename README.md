@@ -11,8 +11,7 @@ The full design is in [docs/SPEC.md](docs/SPEC.md).
 - JDK 21
 - Linux or macOS
 
-Nothing else: no Maven or Gradle, no database, no Docker, no GPU, no network access. The build uses
-`javac`, and the tests run on a small runner in `src/test/java/turnstile/testkit`.
+The build uses `javac`, and the tests run on a small runner in `src/test/java/turnstile/testkit`.
 
 ## Build and test
 
