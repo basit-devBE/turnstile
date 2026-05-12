@@ -16,77 +16,40 @@ The build uses `javac`, and the tests run on a small runner in `src/test/java/tu
 ## Build and test
 
 ```bash
-./build.sh              # compile, run every test, package build/turnstile.jar
-./build.sh test Auth    # run only test classes whose name contains "Auth"
-./build.sh jar          # package without running tests
+./build.sh              # compile and run every test
+./build.sh test Http    # run only test classes whose name contains "Http"
 ./build.sh clean
 ```
 
-## Run
-
-```bash
-export TURNSTILE_AUTH_SECRET="$(head -c 48 /dev/urandom | base64)"
-java -jar build/turnstile.jar serve
-```
-
-```bash
-curl -s localhost:8080/health
-
-curl -s localhost:8080/auth/register -d '{"email":"ama@example.com","password":"long-enough-pw","name":"Ama","role":"HOST"}'
-curl -s localhost:8080/auth/login -d '{"email":"ama@example.com","password":"long-enough-pw"}'
-curl -s localhost:8080/me -H "Authorization: Bearer <token>"
-```
-
-## Settings
-
-Defaults, then `turnstile.properties` (or the file named in `TURNSTILE_CONFIG`), then `TURNSTILE_*`
-environment variables (`TURNSTILE_HTTP_PORT` sets `http.port`), then `--key=value` flags.
-
-| Setting | Default | |
-|---|---|---|
-| `http.host` | `127.0.0.1` | Address to listen on |
-| `http.port` | `8080` | Port to listen on |
-| `data.dir` | `data` | Where the log and snapshots will go |
-| `hold.ttl.seconds` | `600` | How long a hold lasts |
-| `log.level` | `info` | `debug`, `info`, `warn` or `error` |
-| `auth.secret` | random per start | Token signing key, at least 32 bytes. Set it, or tokens die on restart |
-| `auth.token.ttl.seconds` | `3600` | Access token lifetime |
-| `auth.password.iterations` | `210000` | PBKDF2-SHA256 iterations |
-
-`java -jar build/turnstile.jar config` prints the settings in effect, with the secret hidden.
-
 ## What works today
 
-### Accounts
-
-| Method | Path | |
-|---|---|---|
-| `POST` | `/auth/register` | `email`, `password` (10 to 128 characters), `name`, optional `role` (`BUYER` or `HOST`, default `BUYER`). `201` with the user |
-| `POST` | `/auth/login` | `email`, `password`. `200` with `token`, `token_type`, `expires_at` |
-| `GET` | `/me` | The signed-in user. Needs `Authorization: Bearer <token>` |
-| `GET` | `/health` | Liveness and version |
-
-- Emails are trimmed and lower-cased, and unique. Two sign-ups racing for one email create one account.
-- Passwords are stored as salted PBKDF2-SHA256. A login re-hashes a password stored with an older
-  iteration count.
-- A wrong password and an unknown email give the same `401 bad_credentials`, and both do the same
-  hashing work, so the response doesn't reveal which emails exist.
-- Tokens are HS256 JWTs signed with `auth.secret`, carrying the user id, role and expiry.
-- Errors are JSON: `{"error": "code", "message": "..."}`. Codes so far: `invalid_input` (422),
-  `email_taken` (409), `bad_credentials`, `token_expired`, `unauthorized` (401), `bad_request` (400).
-
-### Foundations
-
-Build script and test runner, settings, a key-value logger, a strict JSON parser and writer, an HTTP
-server on virtual threads with a router and JSON errors, money as `long` pesewas, a manual clock for
-tests, and id and check-in code generation.
+- `./build.sh` and a small test runner in `src/test/java/turnstile/testkit`.
+- An HTTP server on virtual threads with a router, path parameters and JSON errors:
+  `{"error": "code", "message": "..."}`. Unknown paths answer `404`, wrong methods `405` with an
+  `Allow` header, and handler failures `500` without leaking details.
+- A key-value logger with levels.
+- Money as `long` pesewas.
 
 ## Roadmap
 
 Everything below is still to build, in this order. Each step is done when `./build.sh` passes with
 tests for it. The rules each step must keep are in [docs/SPEC.md](docs/SPEC.md#1-rules-that-must-always-hold).
 
-### 1. Accounts, finished
+### 0. Foundations
+- Settings: defaults, then `turnstile.properties` (or the file named in `TURNSTILE_CONFIG`), then
+  `TURNSTILE_*` environment variables, then `--key=value` flags. A `config` command prints them with the
+  secret hidden.
+- A strict JSON parser and writer, used by the HTTP layer for request and response bodies.
+- A manual clock for tests, plus id and check-in code generation.
+- A CLI with `serve`, `config` and `version`, and `GET /health`.
+
+### 1. Accounts
+- Passwords stored as salted PBKDF2-SHA256, re-hashed on login when the iteration count changes.
+- `POST /auth/register`: email (trimmed, lower-cased, unique), password (10 to 128 characters), name,
+  role `BUYER` or `HOST`.
+- `POST /auth/login`: HS256 access tokens with the user id, role and expiry. A wrong password and an
+  unknown email give the same `401` and do the same hashing work.
+- `GET /me` for the signed-in user.
 - Refresh tokens: an opaque 256-bit value in an `HttpOnly` cookie, stored hashed, 7 days, rotated on
   every use. Reusing an old refresh token revokes the whole session.
 - `POST /auth/refresh` and `POST /auth/logout`.
@@ -157,11 +120,6 @@ tests for it. The rules each step must keep are in [docs/SPEC.md](docs/SPEC.md#1
 
 | Package | |
 |---|---|
-| `turnstile` | `Main` (CLI) and `App` (wiring) |
-| `turnstile.auth` | Users, password hashing, tokens, registration and login, their routes |
-| `turnstile.config` | Settings |
 | `turnstile.http` | Router, request and response types, the server |
-| `turnstile.json` | JSON parser and writer |
 | `turnstile.log` | Key-value logger |
 | `turnstile.money` | Prices as `long` pesewas |
-| `turnstile.time` | Manual clock, ids and codes |
